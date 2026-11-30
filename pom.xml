@@ -56,6 +56,17 @@
       <version>${restassured.version}</version>
       <scope>test</scope>
     </dependency>
+    <!--
+      REST Assured 7 does not supply JsonPath transitively for the API response
+      contracts. Keep the first-party HTTP test compile classpath explicit
+      and version-aligned with the rest-assured and schema-validator modules.
+    -->
+    <dependency>
+      <groupId>io.rest-assured</groupId>
+      <artifactId>json-path</artifactId>
+      <version>${restassured.version}</version>
+      <scope>test</scope>
+    </dependency>
     <dependency>
       <groupId>org.wiremock</groupId>
       <artifactId>wiremock-standalone</artifactId>
