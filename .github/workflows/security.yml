@@ -45,7 +45,7 @@ jobs:
       - name: Verify checksum-pinned Maven wrapper
         run: ./mvnw -v
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: java-kotlin
           queries: security-extended
@@ -54,7 +54,7 @@ jobs:
         run: ./mvnw -B -ntp -DskipTests test-compile
       - name: Analyze
         id: analyze-java
-        uses: github/codeql-action/analyze@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           output: reports/security/codeql-java
       - name: Enforce zero CodeQL alerts
@@ -90,13 +90,13 @@ jobs:
           python3 .github/scripts/validate_codeql_sarif_selfcheck.py
           python3 .github/scripts/validate_security_stack.py
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: python,actions
           queries: security-extended
       - name: Analyze
         id: analyze-automation
-        uses: github/codeql-action/analyze@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           output: reports/security/codeql-automation
       - name: Enforce zero CodeQL alerts
