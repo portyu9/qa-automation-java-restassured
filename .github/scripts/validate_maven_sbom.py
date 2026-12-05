@@ -76,7 +76,7 @@ def validate_maven_sbom(bom: Any, *, jackson_version: str) -> None:
         )
         if not all(isinstance(v, str) and v for v in (group, name, version, purl)):
             raise EvidenceError("SBOM components must have group/name/version/PURL")
-        if not purl.startswith(f"pkg:maven/{group}/{name}@"):
+        if purl.split("?", 1)[0] != f"pkg:maven/{group}/{name}@{version}":
             raise EvidenceError(f"SBOM component identity/PURL mismatch: {group}:{name}")
         identities.add((group, name))
         if group == JACKSON_GROUP:
