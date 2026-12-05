@@ -17,8 +17,8 @@ on:
       - '.github/scripts/validate_security_stack.py'
       - '.github/workflows/security.yml'
       - '.github/workflows/dependency-governance.yml'
-  pull_request_target:
-    types: [opened, reopened, synchronize, ready_for_review, labeled, unlabeled]
+  # GitHub blocks pull_request_target for public repositories by default.
+  # Privileged reconciliation remains on trusted workflow_run and schedule.
   workflow_run:
     workflows: [ci, extended, security, docs]
     types: [completed]
