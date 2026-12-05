@@ -92,7 +92,7 @@ def validate(errors: list[str]) -> None:
 
     # Enforce every remediated version floor, no duplicates or omissions.
     # apk verifies repository signatures, and Trivy checks the built image.
-    package_floors = re.findall(r"'([a-z][a-z0-9-]*)>=([^']+)'", dockerfile)
+    package_floors = re.findall(r"'([a-z][a-z0-9_-]*)>=([^']+)'", dockerfile)
     if len(package_floors) != len(MINIMUM_APK_VERSIONS) or dict(package_floors) != MINIMUM_APK_VERSIONS:
         errors.append("PostgreSQL APK version floors must cover all remediated packages without duplicates or drift")
     if re.search(r"\b(?:wget|curl)\b", dockerfile):
