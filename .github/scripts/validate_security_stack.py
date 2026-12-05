@@ -84,6 +84,8 @@ def main() -> int:
         "stack inventory self-check": "python3 .github/scripts/validate_security_stack.py",
         "Maven wrapper verification": "Verify checksum-pinned Maven wrapper",
         "Maven SBOM vulnerability gate": "Maven dependency vulnerabilities",
+        "Maven SBOM complete graph validation": "python3 .github/scripts/validate_maven_sbom.py",
+        "Maven SBOM adversarial self-check": "python3 .github/scripts/validate_maven_sbom_selfcheck.py",
         "PostgreSQL image gate": "PostgreSQL Testcontainers image",
         "repository Trivy gate": "Trivy repository policy",
     }
