@@ -293,6 +293,10 @@ jobs:
       - name: Prepare evidence directory
         run: mkdir -p reports/security/repository
       - name: Scan repository configuration and secrets
+        # Maven vulnerability scanning is a separate online Trivy SBOM job.
+        # This misconfig/secret-only scan must not resolve POMs via Maven Central.
+        env:
+          TRIVY_OFFLINE_SCAN: "true"
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           version: v0.76.1
