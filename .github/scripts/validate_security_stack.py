@@ -93,6 +93,20 @@ def main() -> int:
         if needle not in workflow_text:
             errors.append(f"security workflow is missing {name}")
 
+    repository_scan_parts = workflow_text.split(
+        "- name: Scan repository configuration and secrets", 1
+    )
+    if len(repository_scan_parts) != 2 or "- name: Require and summarize repository security evidence" not in repository_scan_parts[1]:
+        errors.append("required Trivy repository secret/misconfiguration job is missing")
+    else:
+        repository_scan = repository_scan_parts[1].split(
+            "- name: Require and summarize repository security evidence", 1
+        )[0]
+        if 'scanners: misconfig,secret' not in repository_scan:
+            errors.append("repository scanner must retain misconfiguration and secret coverage")
+        if 'TRIVY_OFFLINE_SCAN: "true"' not in repository_scan:
+            errors.append("repository secret/misconfiguration scanner must avoid remote Maven resolution")
+
     if workflow_text.count("python3 .github/scripts/validate_codeql_sarif.py") < 2:
         errors.append("both Java and automation CodeQL analyses must enforce zero SARIF alerts")
     if workflow_text.count("Upload CodeQL SARIF evidence") < 2:
