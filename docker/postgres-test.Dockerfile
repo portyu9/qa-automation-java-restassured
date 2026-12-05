@@ -36,7 +36,10 @@ RUN set -eux; \
         'libssl3>=3.5.9-r0' \
         'libuuid>=2.42.3-r1' \
         'krb5-libs>=1.22.3-r0' \
-        'libxslt>=1.1.43-r4'; \
+        'libxslt>=1.1.43-r4' \
+        'busybox>=1.37.0-r32' \
+        'busybox-binsh>=1.37.0-r32' \
+        'ssl_client>=1.37.0-r32'; \
     gosu --version; \
     gosu nobody true
 

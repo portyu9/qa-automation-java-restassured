@@ -32,6 +32,9 @@ MINIMUM_APK_VERSIONS = {
     "libuuid": "2.42.3-r1",
     "krb5-libs": "1.22.3-r0",
     "libxslt": "1.1.43-r4",
+    "busybox": "1.37.0-r32",
+    "busybox-binsh": "1.37.0-r32",
+    "ssl_client": "1.37.0-r32",
 }
 
 
@@ -87,7 +90,7 @@ def validate(errors: list[str]) -> None:
     for token in docker_tokens:
         _require(dockerfile, token, DOCKERFILE.relative_to(ROOT).as_posix(), errors)
 
-    # Enforce all eight remediated version floors, no duplicates or omissions.
+    # Enforce every remediated version floor, no duplicates or omissions.
     # apk verifies repository signatures, and Trivy checks the built image.
     package_floors = re.findall(r"'([a-z][a-z0-9-]*)>=([^']+)'", dockerfile)
     if len(package_floors) != len(MINIMUM_APK_VERSIONS) or dict(package_floors) != MINIMUM_APK_VERSIONS:
