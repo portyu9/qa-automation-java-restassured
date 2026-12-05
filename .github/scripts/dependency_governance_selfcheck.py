@@ -983,7 +983,7 @@ class DependencyGovernanceTests(unittest.TestCase):
         workflow = (
             ROOT / ".github" / "workflows" / "dependency-governance.yml"
         ).read_text(encoding="utf-8")
-        self.assertIn("pull_request_target:", workflow)
+        self.assertNotRegex(workflow, r"(?m)^  pull_request_target:\s*$")
         self.assertIn("workflow_run:", workflow)
         self.assertIn("push:", workflow)
         self.assertIn("schedule:", workflow)
