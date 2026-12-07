@@ -100,22 +100,18 @@ class MavenSbomContractTests(unittest.TestCase):
 
 
 class MavenCentralRetryContractTests(unittest.TestCase):
-    """Only bounded real HTTP 429 evidence permits retry; never reuse prior SBOMs."""
+    """Only bounded real HTTP 429 evidence permits retries; never reuse prior SBOMs."""
 
     def run_fixture(self, mode: str, *, stale: bool = False) -> tuple[int, int, bool]:
         import os
-        import subprocess
         import tempfile
         from pathlib import Path
+        from unittest.mock import patch
 
-        runner = Path(__file__).resolve().parent / "run_maven_sbom_with_retries.sh"
+        from run_maven_sbom_with_retries import run
+
         with tempfile.TemporaryDirectory(prefix="maven-sbom-retry-") as directory:
             root = Path(directory)
-            bin_dir = root / "bin"
-            bin_dir.mkdir()
-            sleep = bin_dir / "sleep"
-            sleep.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-            sleep.chmod(0o700)
             wrapper = root / "mvnw"
             wrapper.write_text(
                 """#!/bin/sh
@@ -139,18 +135,11 @@ printf '{"bomFormat":"CycloneDX"}' > reports/security/maven/security-bom.json
             bom.parent.mkdir(parents=True)
             if stale:
                 bom.write_text("previous run", encoding="utf-8")
-            env = dict(os.environ)
-            env["PATH"] = f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"
-            result = subprocess.run(
-                ["bash", str(runner)],
-                cwd=root,
-                env=env,
-                capture_output=True,
-                text=True,
-                timeout=10,
-                check=False,
-            )
-            return result.returncode, int((root / "count").read_text()), bom.is_file()
+            with patch("run_maven_sbom_with_retries.time.sleep") as sleep:
+                result = run(root)
+            expected_waits = {"transient": 1, "persistent": 2}.get(mode, 0)
+            self.assertEqual(sleep.call_count, expected_waits)
+            return result, int((root / "count").read_text()), bom.is_file()
 
     def test_rate_limit_retries_once_and_recovers(self) -> None:
         self.assertEqual(self.run_fixture("transient"), (0, 2, True))
