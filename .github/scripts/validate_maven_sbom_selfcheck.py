@@ -99,7 +99,6 @@ class MavenSbomContractTests(unittest.TestCase):
                 expected_jackson_version(pom(version=version))
 
 
-
 class MavenCentralRetryContractTests(unittest.TestCase):
     """Only bounded real HTTP 429 evidence permits retry; never reuse prior SBOMs."""
 
@@ -115,23 +114,24 @@ class MavenCentralRetryContractTests(unittest.TestCase):
             bin_dir = root / "bin"
             bin_dir.mkdir()
             sleep = bin_dir / "sleep"
-            sleep.write_text("#!/bin/sh\\nexit 0\\n".replace("\\\\n", "\\n"), encoding="utf-8")
+            sleep.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
             sleep.chmod(0o700)
             wrapper = root / "mvnw"
             wrapper.write_text(
-                "#!/bin/sh\\n"
-                "set -eu\\n"
-                "count=$(cat count 2>/dev/null || printf '0')\\n"
-                "count=$((count + 1))\\n"
-                "printf '%s' \"$count\" > count\\n"
-                f"case '{mode}' in\\n"
-                "  transient) if [ \"$count\" -eq 1 ]; then echo 'status 429'; exit 1; fi;;\\n"
-                "  persistent) echo 'status 429'; exit 1;;\\n"
-                "  permanent) echo 'BUILD FAILURE: malformed pom'; exit 1;;\\n"
-                "  empty) exit 0;;\\n"
-                "esac\\n"
-                "mkdir -p reports/security/maven\\n"
-                "printf '{\"bomFormat\":\"CycloneDX\"}' > reports/security/maven/security-bom.json\\n",
+                """#!/bin/sh
+set -eu
+count=$(cat count 2>/dev/null || printf '0')
+count=$((count + 1))
+printf '%s' "$count" > count
+case '__MODE__' in
+  transient) if [ "$count" -eq 1 ]; then echo 'status 429'; exit 1; fi;;
+  persistent) echo 'status 429'; exit 1;;
+  permanent) echo 'BUILD FAILURE: malformed pom'; exit 1;;
+  empty) exit 0;;
+esac
+mkdir -p reports/security/maven
+printf '{"bomFormat":"CycloneDX"}' > reports/security/maven/security-bom.json
+""".replace("__MODE__", mode),
                 encoding="utf-8",
             )
             wrapper.chmod(0o700)
@@ -142,8 +142,13 @@ class MavenCentralRetryContractTests(unittest.TestCase):
             env = dict(os.environ)
             env["PATH"] = f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"
             result = subprocess.run(
-                ["bash", str(runner)], cwd=root, env=env,
-                capture_output=True, text=True, timeout=10, check=False,
+                ["bash", str(runner)],
+                cwd=root,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
             )
             return result.returncode, int((root / "count").read_text()), bom.is_file()
 
