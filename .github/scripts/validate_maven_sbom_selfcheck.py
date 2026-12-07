@@ -103,7 +103,6 @@ class MavenCentralRetryContractTests(unittest.TestCase):
     """Only bounded real HTTP 429 evidence permits retries; never reuse prior SBOMs."""
 
     def run_fixture(self, mode: str, *, stale: bool = False) -> tuple[int, int, bool]:
-        import os
         import tempfile
         from pathlib import Path
         from unittest.mock import patch
