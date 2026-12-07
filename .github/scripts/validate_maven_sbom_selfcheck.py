@@ -99,5 +99,67 @@ class MavenSbomContractTests(unittest.TestCase):
                 expected_jackson_version(pom(version=version))
 
 
+
+class MavenCentralRetryContractTests(unittest.TestCase):
+    """Only bounded real HTTP 429 evidence permits retry; never reuse prior SBOMs."""
+
+    def run_fixture(self, mode: str, *, stale: bool = False) -> tuple[int, int, bool]:
+        import os
+        import subprocess
+        import tempfile
+        from pathlib import Path
+
+        runner = Path(__file__).resolve().parent / "run_maven_sbom_with_retries.sh"
+        with tempfile.TemporaryDirectory(prefix="maven-sbom-retry-") as directory:
+            root = Path(directory)
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            sleep = bin_dir / "sleep"
+            sleep.write_text("#!/bin/sh\\nexit 0\\n".replace("\\\\n", "\\n"), encoding="utf-8")
+            sleep.chmod(0o700)
+            wrapper = root / "mvnw"
+            wrapper.write_text(
+                "#!/bin/sh\\n"
+                "set -eu\\n"
+                "count=$(cat count 2>/dev/null || printf '0')\\n"
+                "count=$((count + 1))\\n"
+                "printf '%s' \"$count\" > count\\n"
+                f"case '{mode}' in\\n"
+                "  transient) if [ \"$count\" -eq 1 ]; then echo 'status 429'; exit 1; fi;;\\n"
+                "  persistent) echo 'status 429'; exit 1;;\\n"
+                "  permanent) echo 'BUILD FAILURE: malformed pom'; exit 1;;\\n"
+                "  empty) exit 0;;\\n"
+                "esac\\n"
+                "mkdir -p reports/security/maven\\n"
+                "printf '{\"bomFormat\":\"CycloneDX\"}' > reports/security/maven/security-bom.json\\n",
+                encoding="utf-8",
+            )
+            wrapper.chmod(0o700)
+            bom = root / "reports/security/maven/security-bom.json"
+            bom.parent.mkdir(parents=True)
+            if stale:
+                bom.write_text("previous run", encoding="utf-8")
+            env = dict(os.environ)
+            env["PATH"] = f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"
+            result = subprocess.run(
+                ["bash", str(runner)], cwd=root, env=env,
+                capture_output=True, text=True, timeout=10, check=False,
+            )
+            return result.returncode, int((root / "count").read_text()), bom.is_file()
+
+    def test_rate_limit_retries_once_and_recovers(self) -> None:
+        self.assertEqual(self.run_fixture("transient"), (0, 2, True))
+
+    def test_persistent_rate_limit_fails_after_three_attempts(self) -> None:
+        self.assertEqual(self.run_fixture("persistent"), (1, 3, False))
+
+    def test_non_rate_limit_failure_never_retries(self) -> None:
+        self.assertEqual(self.run_fixture("permanent"), (1, 1, False))
+
+    def test_no_output_does_not_reuse_previous_sbom(self) -> None:
+        self.assertEqual(self.run_fixture("empty", stale=True), (1, 1, False))
+
+
+
 if __name__ == "__main__":
     unittest.main()

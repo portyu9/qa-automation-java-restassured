@@ -157,16 +157,7 @@ jobs:
           echo "CycloneDX=${configured_versions[0]} Jackson=${configured_versions[1]}"
       - name: Generate CycloneDX SBOM including test dependencies
         shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p reports/security/maven
-          ./mvnw -B -ntp \
-            org.cyclonedx:cyclonedx-maven-plugin:makeAggregateBom \
-            -DincludeTestScope=true \
-            -DoutputFormat=json \
-            -DoutputName=security-bom \
-            -DoutputDirectory=reports/security/maven \
-            -Dcyclonedx.skipAttach=true
+        run: bash .github/scripts/run_maven_sbom_with_retries.sh
       - name: Validate test-scope SBOM evidence
         shell: bash
         run: |
