@@ -99,5 +99,60 @@ class MavenSbomContractTests(unittest.TestCase):
                 expected_jackson_version(pom(version=version))
 
 
+class MavenCentralRetryContractTests(unittest.TestCase):
+    """Only bounded real HTTP 429 evidence permits retries; never reuse prior SBOMs."""
+
+    def run_fixture(self, mode: str, *, stale: bool = False) -> tuple[int, int, bool]:
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+
+        from run_maven_sbom_with_retries import run
+
+        with tempfile.TemporaryDirectory(prefix="maven-sbom-retry-") as directory:
+            root = Path(directory)
+            wrapper = root / "mvnw"
+            wrapper.write_text(
+                """#!/bin/sh
+set -eu
+count=$(cat count 2>/dev/null || printf '0')
+count=$((count + 1))
+printf '%s' "$count" > count
+case '__MODE__' in
+  transient) if [ "$count" -eq 1 ]; then echo 'status 429'; exit 1; fi;;
+  persistent) echo 'status 429'; exit 1;;
+  permanent) echo 'BUILD FAILURE: malformed pom'; exit 1;;
+  empty) exit 0;;
+esac
+mkdir -p reports/security/maven
+printf '{"bomFormat":"CycloneDX"}' > reports/security/maven/security-bom.json
+""".replace("__MODE__", mode),
+                encoding="utf-8",
+            )
+            wrapper.chmod(0o700)
+            bom = root / "reports/security/maven/security-bom.json"
+            bom.parent.mkdir(parents=True)
+            if stale:
+                bom.write_text("previous run", encoding="utf-8")
+            with patch("run_maven_sbom_with_retries.time.sleep") as sleep:
+                result = run(root)
+            expected_waits = {"transient": 1, "persistent": 2}.get(mode, 0)
+            self.assertEqual(sleep.call_count, expected_waits)
+            return result, int((root / "count").read_text()), bom.is_file()
+
+    def test_rate_limit_retries_once_and_recovers(self) -> None:
+        self.assertEqual(self.run_fixture("transient"), (0, 2, True))
+
+    def test_persistent_rate_limit_fails_after_three_attempts(self) -> None:
+        self.assertEqual(self.run_fixture("persistent"), (1, 3, False))
+
+    def test_non_rate_limit_failure_never_retries(self) -> None:
+        self.assertEqual(self.run_fixture("permanent"), (1, 1, False))
+
+    def test_no_output_does_not_reuse_previous_sbom(self) -> None:
+        self.assertEqual(self.run_fixture("empty", stale=True), (1, 1, False))
+
+
+
 if __name__ == "__main__":
     unittest.main()
