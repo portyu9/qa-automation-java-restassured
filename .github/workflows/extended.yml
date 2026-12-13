@@ -32,7 +32,9 @@ jobs:
       - name: Validate immutable workflow dependencies
         run: python3 .github/scripts/validate_workflow_pins.py
       - name: Verify checksum-pinned Maven wrapper
-        run: ./mvnw -v
+        run: |
+          python3 .github/scripts/bootstrap_maven.py --self-test
+          python3 .github/scripts/bootstrap_maven.py
       - name: Run full lifecycle including local HTTP and PostgreSQL integration contracts
         run: ./mvnw -B -ntp verify
       - name: Validate semantic Surefire and Failsafe evidence
@@ -45,7 +47,7 @@ jobs:
             echo '### REST Assured · Java 17 minimum-runtime full verify'
             echo
             echo "- Run ID: \`${TEST_RUN_ID}\`"
-            echo '- Maven: `3.9.16` via checksum-pinned Wrapper 3.3.4'
+            echo '- Maven: checksum-pinned Wrapper (resolved version in verification step)'
             echo '- API boundary: repository-owned dynamic-port WireMock fixtures'
             echo '- Persistence boundary: Testcontainers 2.0.5 + PostgreSQL 16.15'
             echo '- Lifecycle: Surefire + Failsafe'

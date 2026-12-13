@@ -84,7 +84,7 @@ The **minimum supported Java** runtime and the **current qualified Java** runtim
 ./mvnw -B -ntp verify
 ```
 
-On Windows use `mvnw.cmd`.
+On Linux/macOS, use `python3 .github/scripts/bootstrap_maven.py` before the commands above to qualify the checksum-pinned distribution with bounded Maven Central transport retries. The upstream-generated `mvnw` is intentionally unmodified so Dependabot distribution updates remain semantic, properties-only changes. On Windows use `mvnw.cmd`.
 
 Explicit deployed-provider integration:
 
