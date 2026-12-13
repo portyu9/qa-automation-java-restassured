@@ -43,7 +43,9 @@ jobs:
       - name: Validate immutable workflow dependencies
         run: python3 .github/scripts/validate_workflow_pins.py
       - name: Verify checksum-pinned Maven wrapper
-        run: ./mvnw -v
+        run: |
+          python3 .github/scripts/bootstrap_maven.py --self-test
+          python3 .github/scripts/bootstrap_maven.py
       - name: Initialize CodeQL
         uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
@@ -129,7 +131,9 @@ jobs:
       - name: Validate immutable workflow dependencies
         run: python3 .github/scripts/validate_workflow_pins.py
       - name: Verify checksum-pinned Maven wrapper
-        run: ./mvnw -v
+        run: |
+          python3 .github/scripts/bootstrap_maven.py --self-test
+          python3 .github/scripts/bootstrap_maven.py
       - name: Resolve governed dependency-evidence versions from pom.xml
         shell: bash
         run: |
