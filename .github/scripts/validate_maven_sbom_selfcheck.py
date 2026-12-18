@@ -119,8 +119,10 @@ count=$(cat count 2>/dev/null || printf '0')
 count=$((count + 1))
 printf '%s' "$count" > count
 case '__MODE__' in
-  transient) if [ "$count" -eq 1 ]; then echo 'status 429'; exit 1; fi;;
-  persistent) echo 'status 429'; exit 1;;
+  transient) if [ "$count" -eq 1 ]; then echo '[ERROR] Could not transfer artifact x:pom:1 from/to central (https://repo.maven.apache.org/maven2): HTTP Status: 429'; exit 1; fi;;
+  persistent) echo '[ERROR] Could not transfer artifact x:pom:1 from/to central (https://repo.maven.apache.org/maven2): HTTP Status: 429'; exit 1;;
+  warning) echo '[WARNING] status 429'; echo '[ERROR] unrelated failure'; exit 1;;
+  mixed) echo '[ERROR] Could not transfer artifact x:pom:1 from/to central (https://repo.maven.apache.org/maven2): HTTP Status: 429'; echo '[ERROR] checksum mismatch'; exit 1;;
   permanent) echo 'BUILD FAILURE: malformed pom'; exit 1;;
   empty) exit 0;;
 esac
@@ -134,7 +136,7 @@ printf '{"bomFormat":"CycloneDX"}' > reports/security/maven/security-bom.json
             bom.parent.mkdir(parents=True)
             if stale:
                 bom.write_text("previous run", encoding="utf-8")
-            with patch("run_maven_sbom_with_retries.time.sleep") as sleep:
+            with patch("run_maven_with_retries.time.sleep") as sleep:
                 result = run(root)
             expected_waits = {"transient": 1, "persistent": 2}.get(mode, 0)
             self.assertEqual(sleep.call_count, expected_waits)
@@ -148,6 +150,12 @@ printf '{"bomFormat":"CycloneDX"}' > reports/security/maven/security-bom.json
 
     def test_non_rate_limit_failure_never_retries(self) -> None:
         self.assertEqual(self.run_fixture("permanent"), (1, 1, False))
+
+    def test_warning_only_rate_limit_does_not_authorize_retry(self) -> None:
+        self.assertEqual(self.run_fixture("warning"), (1, 1, False))
+
+    def test_mixed_integrity_failure_never_retries(self) -> None:
+        self.assertEqual(self.run_fixture("mixed"), (1, 1, False))
 
     def test_no_output_does_not_reuse_previous_sbom(self) -> None:
         self.assertEqual(self.run_fixture("empty", stale=True), (1, 1, False))

@@ -1,7 +1,9 @@
 """No network calls: positive recovery, deterministic refusal, evidence hygiene."""
 from __future__ import annotations
 
+import io
 import subprocess
+from contextlib import redirect_stdout
 import tempfile
 import unittest
 from pathlib import Path
@@ -16,6 +18,13 @@ RATE_LIMIT = (
 
 
 class MavenRecoveryTests(unittest.TestCase):
+    def setUp(self) -> None:
+        # Expected failures are test data, not live GitHub error annotations.
+        self.output = io.StringIO()
+        context = redirect_stdout(self.output)
+        context.__enter__()
+        self.addCleanup(context.__exit__, None, None, None)
+
     def test_actual_terminal_central_429(self) -> None:
         self.assertTrue(recovery.retryable_central_429(RATE_LIMIT))
 

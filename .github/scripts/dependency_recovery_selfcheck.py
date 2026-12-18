@@ -408,7 +408,12 @@ class RecoverySelfCheck(unittest.TestCase):
     def test_wiring_requires_auto_rebase_protected_paths_and_recovery_before_merge(self) -> None:
         dependabot = (ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8")
         workflow = (ROOT / ".github" / "workflows" / "dependency-governance.yml").read_text(encoding="utf-8")
-        self.assertEqual(dependabot.count("rebase-strategy: auto"), 2)
+        updates = dependabot.split("  - package-ecosystem: ")[1:]
+        ecosystems = [block.splitlines()[0].strip() for block in updates]
+        self.assertEqual(set(ecosystems), set(GOVERNANCE["ecosystems"]))
+        self.assertEqual(len(ecosystems), len(set(ecosystems)))
+        for block in updates:
+            self.assertEqual(block.count("    rebase-strategy: auto"), 1)
         self.assertIn("RECOVERY_CONFIG: .github/dependency-recovery.json", workflow)
         self.assertIn("python .github/scripts/dependency_recovery.py --validate-config", workflow)
         self.assertIn("python .github/scripts/dependency_recovery_selfcheck.py", workflow)
