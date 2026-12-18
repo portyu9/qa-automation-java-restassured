@@ -4,6 +4,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from docker_dependency_policy import parse_builder
+
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "src" / "test" / "java" / "com" / "example" / "db" / "PostgresIntegrationTest.java"
 DOCKERFILE = ROOT / "docker" / "postgres-test.Dockerfile"
@@ -11,10 +13,6 @@ SECURITY = ROOT / ".github" / "workflows" / "security.yml"
 
 IMAGE_NAME = "qa-restassured-postgres:16.15-hardened"
 DOCKERFILE_PATH = "docker/postgres-test.Dockerfile"
-GO_BUILDER = (
-    "golang:1.26.10-alpine3.24@sha256:"
-    "5cb67f19c5e7994dcb80c074f7cfca8aeeada45bbdca035f73df269cefdcce61"
-)
 POSTGRES_BASE = (
     "postgres:16.15-alpine@sha256:"
     "cf78e76683b9ca8c5733cbbdce6c9262b45b6767934dd0a95e671f9a0fc20685"
@@ -67,11 +65,13 @@ def validate(errors: list[str]) -> None:
         _require(source, token, SOURCE.relative_to(ROOT).as_posix(), errors)
 
     from_lines = [line.strip() for line in dockerfile.splitlines() if line.strip().startswith("FROM ")]
-    expected_from = [f"FROM {GO_BUILDER} AS gosu-builder", f"FROM {POSTGRES_BASE}"]
-    if from_lines != expected_from:
-        errors.append(
-            "docker/postgres-test.Dockerfile must use exactly the governed Go builder and PostgreSQL base digests"
-        )
+    if len(from_lines) != 2 or from_lines[-1] != f"FROM {POSTGRES_BASE}":
+        errors.append("Dockerfile must retain the governed two-stage build and exact PostgreSQL base")
+    else:
+        try:
+            parse_builder(from_lines[0])
+        except ValueError as exc:
+            errors.append(f"invalid governed Go builder: {exc}")
 
     docker_tokens = (
         f"ARG GOSU_COMMIT={GOSU_COMMIT}",
@@ -81,7 +81,8 @@ def validate(errors: list[str]) -> None:
         "ENV CGO_ENABLED=0",
         "go mod download",
         "go build -trimpath -ldflags='-d -w' -buildvcs=true -o /out/gosu github.com/tianon/gosu",
-        "grep -F 'go1.26.10' /out/gosu-build-info.txt",
+        'test "$(go env GOVERSION)" = "go${GOLANG_VERSION}"',
+        'grep -F "go${GOLANG_VERSION}" /out/gosu-build-info.txt',
         "COPY --from=gosu-builder /out/gosu /usr/local/bin/gosu",
         "apk add --no-cache --upgrade",
         "gosu nobody true",

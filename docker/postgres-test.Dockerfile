@@ -1,4 +1,4 @@
-FROM golang:1.26.10-alpine3.24@sha256:5cb67f19c5e7994dcb80c074f7cfca8aeeada45bbdca035f73df269cefdcce61 AS gosu-builder
+FROM golang:1.26.12-alpine3.24@sha256:331a6c8bb44067c328e5bf9b1dece056b1583432ece8f14fd160166c12fc98ef AS gosu-builder
 
 ARG GOSU_COMMIT=6456aaa0f3c854d199d0f037f068eb97515b7513
 ARG GOSU_TAG=1.19
@@ -16,7 +16,8 @@ RUN set -eux; \
     go mod download; \
     go build -trimpath -ldflags='-d -w' -buildvcs=true -o /out/gosu github.com/tianon/gosu; \
     go version -m /out/gosu | tee /out/gosu-build-info.txt; \
-    grep -F 'go1.26.10' /out/gosu-build-info.txt; \
+    test "$(go env GOVERSION)" = "go${GOLANG_VERSION}"; \
+    grep -F "go${GOLANG_VERSION}" /out/gosu-build-info.txt; \
     /out/gosu --version; \
     /out/gosu nobody true
 

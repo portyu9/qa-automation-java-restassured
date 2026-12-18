@@ -9,6 +9,13 @@ on:
       - '.github/dependency-governance.json'
       - '.github/dependency-recovery.json'
       - '.github/scripts/dependency_governance.py'
+      - '.github/scripts/docker_dependency_policy.py'
+      - '.github/scripts/docker_dependency_policy_selfcheck.py'
+      - '.github/scripts/run_maven_with_retries.py'
+      - '.github/scripts/run_maven_with_retries_selfcheck.py'
+      - '.github/scripts/run_maven_sbom_with_retries.py'
+      - '.github/scripts/validate_postgres_runtime.py'
+      - 'docker/postgres-test.Dockerfile'
       - '.github/scripts/dependency_governance_selfcheck.py'
       - '.github/scripts/dependency_recovery.py'
       - '.github/scripts/dependency_recovery_selfcheck.py'
@@ -69,6 +76,12 @@ jobs:
         run: >-
           python -m compileall -q
           .github/scripts/dependency_governance.py
+          .github/scripts/docker_dependency_policy.py
+          .github/scripts/docker_dependency_policy_selfcheck.py
+          .github/scripts/run_maven_with_retries.py
+          .github/scripts/run_maven_with_retries_selfcheck.py
+          .github/scripts/run_maven_sbom_with_retries.py
+          .github/scripts/validate_postgres_runtime.py
           .github/scripts/dependency_governance_selfcheck.py
           .github/scripts/dependency_recovery.py
           .github/scripts/dependency_recovery_selfcheck.py
@@ -82,6 +95,9 @@ jobs:
       - name: Exercise dependency-governance policy self-checks
         run: |
           python .github/scripts/dependency_governance_selfcheck.py
+          python .github/scripts/docker_dependency_policy_selfcheck.py
+          python .github/scripts/run_maven_with_retries_selfcheck.py
+          python .github/scripts/validate_postgres_runtime.py
           python .github/scripts/dependency_recovery_selfcheck.py
           python .github/scripts/validate_codeql_sarif_selfcheck.py
           python .github/scripts/validate_security_stack.py
