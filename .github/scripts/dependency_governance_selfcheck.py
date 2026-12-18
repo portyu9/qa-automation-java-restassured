@@ -1147,5 +1147,110 @@ class ProtectedGovernanceRefTests(unittest.TestCase):
 
 
 
+class NativeRefreshHeadLeaseTests(unittest.TestCase):
+    class Owner:
+        def __init__(self, clock: datetime) -> None:
+            self.identity = {"login": CONFIG["ownerApprovalLogin"], "id": CONFIG["ownerApprovalUserId"]}
+            self.clock = clock
+            self.comments = []
+
+        def get(self, path: str):
+            if path != "https://api.github.com/user":
+                raise AssertionError(path)
+            return self.identity
+
+        def paginate(self, path: str):
+            if not path.endswith("/comments"):
+                raise AssertionError(path)
+            return self.comments
+
+        def post(self, path: str, payload: dict):
+            if not path.endswith("/comments"):
+                raise AssertionError(path)
+            self.comments.append({"body": payload["body"], "user": dict(self.identity), "created_at": self.clock.isoformat()})
+            return {}
+
+    def setUp(self) -> None:
+        self.clock = datetime(2026, 12, 18, 10, tzinfo=timezone.utc)
+        self.lease = timedelta(minutes=CONFIG["nativeRefreshEscalationMinutes"])
+        self.owner = self.Owner(self.clock)
+
+    def request(self, elapsed: timedelta, *, base: str = "b" * 40, head: str = "a" * 40) -> None:
+        assessment = Assessment(
+            pull={"number": 1, "head": {"sha": head}}, base_sha=base,
+            files=[], ecosystem="docker",
+            provenance={"eligible": False, "reasons": ["PR is not rebased directly on the current base branch head"]},
+            metadata={}, semantic={}, qualification=None,
+        )
+        self.owner.clock = self.clock + elapsed
+        self.assertTrue(request_dependabot_refresh(self.owner, assessment, CONFIG, observed_at=self.owner.clock))
+
+    def test_main_advance_cannot_restart_unchanged_head_lease(self) -> None:
+        self.request(timedelta())
+        self.request(self.lease - timedelta(microseconds=1), base="c" * 40)
+        self.assertEqual(len(self.owner.comments), 1)
+        self.request(self.lease, base="d" * 40)
+        self.assertEqual(len(self.owner.comments), 2)
+        self.assertTrue(self.owner.comments[-1]["body"].startswith("@dependabot recreate\n"))
+        self.assertIn(":" + "d" * 40 + ":recreate -->", self.owner.comments[-1]["body"])
+
+    def test_legacy_requests_on_multiple_bases_use_earliest_trusted_time(self) -> None:
+        self.request(timedelta())
+        earlier = self.owner.comments[0]
+        later = {**earlier, "body": earlier["body"].replace("b" * 40, "c" * 40), "created_at": (self.clock + self.lease / 2).isoformat()}
+        self.owner.comments.append(later)
+        self.request(self.lease, base="d" * 40)
+        self.assertEqual(len(self.owner.comments), 3)
+        self.assertTrue(self.owner.comments[-1]["body"].startswith("@dependabot recreate\n"))
+
+    def test_recreate_is_idempotent_across_all_future_bases(self) -> None:
+        self.request(timedelta())
+        self.request(self.lease, base="c" * 40)
+        self.request(self.lease * 2, base="d" * 40)
+        self.assertEqual(len(self.owner.comments), 2)
+
+    def test_new_signed_head_gets_its_own_initial_rebase(self) -> None:
+        self.request(timedelta())
+        self.request(self.lease, base="c" * 40)
+        self.request(self.lease * 2, base="d" * 40, head="e" * 40)
+        self.assertEqual(len(self.owner.comments), 3)
+        self.assertTrue(self.owner.comments[-1]["body"].startswith("@dependabot rebase\n"))
+
+    def test_invalid_future_or_naive_legacy_time_never_escalates(self) -> None:
+        for stamp in (None, "bad", "2100-01-01T00:00:00Z", "2026-12-18T10:00:00"):
+            with self.subTest(stamp=stamp):
+                self.owner = self.Owner(self.clock)
+                self.request(timedelta())
+                self.owner.comments[0]["created_at"] = stamp
+                self.request(self.lease, base="c" * 40)
+                self.assertEqual(len(self.owner.comments), 1)
+
+    def test_untrusted_legacy_comment_does_not_supply_lease_authority(self) -> None:
+        for mutation in ("actor", "app"):
+            self.owner = self.Owner(self.clock)
+            self.request(timedelta())
+            if mutation == "actor":
+                self.owner.comments[0]["user"] = {"login": "attacker", "id": 1}
+            else:
+                self.owner.comments[0]["performed_via_github_app"] = {"id": 1}
+            self.request(self.lease, base="c" * 40)
+            self.assertEqual(len(self.owner.comments), 2)
+            self.assertTrue(self.owner.comments[-1]["body"].startswith("@dependabot rebase\n"))
+
+    def test_duplicate_same_base_and_ambiguous_markers_fail_closed(self) -> None:
+        for mutation in ("duplicate", "two-markers", "wrong-command"):
+            self.owner = self.Owner(self.clock)
+            self.request(timedelta())
+            if mutation == "duplicate":
+                self.owner.comments.append(dict(self.owner.comments[0]))
+            elif mutation == "two-markers":
+                body = self.owner.comments[0]["body"]
+                self.owner.comments[0]["body"] += "\n" + next(line for line in body.splitlines() if line.startswith("<!--"))
+            else:
+                self.owner.comments[0]["body"] = self.owner.comments[0]["body"].replace("@dependabot rebase", "@dependabot recreate")
+            with self.assertRaises(GovernanceError):
+                self.request(self.lease, base="c" * 40)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
