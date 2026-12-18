@@ -91,6 +91,7 @@ jobs:
           python3 -m py_compile .github/scripts/validate_codeql_sarif.py .github/scripts/validate_codeql_sarif_selfcheck.py .github/scripts/validate_security_stack.py .github/scripts/validate_maven_sbom.py .github/scripts/validate_maven_sbom_selfcheck.py
           python3 .github/scripts/validate_codeql_sarif_selfcheck.py
           python3 .github/scripts/validate_security_stack.py
+          python3 .github/scripts/validate_security_stack_selfcheck.py
           python3 .github/scripts/validate_maven_sbom_selfcheck.py
       - name: Initialize CodeQL
         uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
@@ -444,7 +445,7 @@ jobs:
 
   security-incident:
     name: security-incident
-    if: always() && (github.event_name == 'schedule' || github.event_name == 'push')
+    if: always() && (github.event_name == 'schedule' || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     needs: [security-gate]
     runs-on: ubuntu-24.04
     timeout-minutes: 5

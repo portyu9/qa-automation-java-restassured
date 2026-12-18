@@ -64,7 +64,8 @@
     ".github/scripts/run_maven_with_retries.py",
     ".github/scripts/run_maven_with_retries_selfcheck.py",
     ".github/scripts/run_maven_sbom_with_retries.py",
-    ".github/scripts/validate_postgres_runtime.py"
+    ".github/scripts/validate_postgres_runtime.py",
+    ".github/scripts/validate_security_stack_selfcheck.py"
   ],
   "ecosystems": {
     "maven": {
