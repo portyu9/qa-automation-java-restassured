@@ -1488,7 +1488,7 @@ def request_dependabot_refresh(
     *,
     observed_at: datetime | None = None,
 ) -> bool:
-    """Escalate an ignored signed native rebase once, without mutating bot refs."""
+    """Escalate once per unchanged signed head, even while accepted main advances."""
     stale_reason = "PR is not rebased directly on the current base branch head"
     if assessment.provenance.get("reasons") != [stale_reason]:
         return False
@@ -1505,34 +1505,52 @@ def request_dependabot_refresh(
         return f"{OWNER_REFRESH_MARKER}{head_sha}:{assessment.base_sha}:{command} -->"
 
     def matching(command: str) -> list[dict[str, Any]]:
-        return [
-            item for item in comments
-            if marker(command) in str(item.get("body") or "")
-            and (item.get("user") or {}).get("login") == config["ownerApprovalLogin"]
-            and (item.get("user") or {}).get("id") == config["ownerApprovalUserId"]
-            and item.get("performed_via_github_app") is None
-        ]
+        pattern = re.compile(
+            r"^" + re.escape(OWNER_REFRESH_MARKER + head_sha + ":")
+            + r"([0-9a-f]{40}):" + re.escape(command) + r" -->$", re.MULTILINE,
+        )
+        found: list[dict[str, Any]] = []
+        bases: set[str] = set()
+        for item in comments:
+            if ((item.get("user") or {}).get("login") != config["ownerApprovalLogin"]
+                    or (item.get("user") or {}).get("id") != config["ownerApprovalUserId"]
+                    or item.get("performed_via_github_app") is not None):
+                continue
+            body = str(item.get("body") or "")
+            identities = pattern.findall(body)
+            if not identities:
+                continue
+            if len(identities) != 1 or not body.startswith(f"@dependabot {command}\n") or identities[0] in bases:
+                raise GovernanceError("ambiguous owner-authenticated Dependabot refresh markers")
+            bases.add(identities[0])
+            found.append(item)
+        return found
 
     rebases = matching("rebase")
     recreates = matching("recreate")
-    if len(rebases) > 1 or len(recreates) > 1:
+    if len(recreates) > 1:
         raise GovernanceError("ambiguous owner-authenticated Dependabot refresh markers")
+    if recreates:
+        return True
 
     command = "rebase"
     if rebases:
-        raw = rebases[0].get("created_at")
-        try:
-            issued = datetime.fromisoformat(raw.replace("Z", "+00:00")) if isinstance(raw, str) else None
-        except ValueError:
-            issued = None
-        # No trusted timestamp, no escalation; future timestamps also fail closed.
-        if issued is None or issued.tzinfo is None or now < issued.astimezone(timezone.utc):
-            return True
-        if now - issued.astimezone(timezone.utc) < timedelta(minutes=config["nativeRefreshEscalationMinutes"]):
+        issued_times: list[datetime] = []
+        for item in rebases:
+            raw = item.get("created_at")
+            try:
+                issued = datetime.fromisoformat(raw.replace("Z", "+00:00")) if isinstance(raw, str) else None
+            except ValueError:
+                issued = None
+            # Every recognized legacy request must have trustworthy timing.
+            if issued is None or issued.tzinfo is None or now < issued.astimezone(timezone.utc):
+                return True
+            issued_times.append(issued.astimezone(timezone.utc))
+        # Native refresh targets latest main. Its lease belongs to the unchanged
+        # bot head, not a moving base; repeated main merges must not starve it.
+        if now - min(issued_times) < timedelta(minutes=config["nativeRefreshEscalationMinutes"]):
             return True
         command = "recreate"
-    if (command == "rebase" and rebases) or (command == "recreate" and recreates):
-        return True
 
     owner_api.post(
         f"/issues/{number}/comments",
@@ -1541,6 +1559,7 @@ def request_dependabot_refresh(
             f"{marker(command)}\n"
             "Owner-authenticated native refresh against accepted main. Recreate is permitted "
             "only after the configured rebase lease expires without a new signed Dependabot head. "
+            "The lease is preserved across accepted-main advances for that unchanged head. "
             "Any replacement requires fresh canonical provenance and exact-head CI, extended, "
             "security and docs gates. No privileged bot ref write or gate bypass."
         )},
