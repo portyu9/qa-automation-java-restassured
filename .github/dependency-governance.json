@@ -58,7 +58,13 @@
     ".github/dependabot.yml",
     ".github/scripts/validate_codeql_sarif.py",
     ".github/scripts/validate_codeql_sarif_selfcheck.py",
-    ".github/scripts/validate_security_stack.py"
+    ".github/scripts/validate_security_stack.py",
+    ".github/scripts/docker_dependency_policy.py",
+    ".github/scripts/docker_dependency_policy_selfcheck.py",
+    ".github/scripts/run_maven_with_retries.py",
+    ".github/scripts/run_maven_with_retries_selfcheck.py",
+    ".github/scripts/run_maven_sbom_with_retries.py",
+    ".github/scripts/validate_postgres_runtime.py"
   ],
   "ecosystems": {
     "maven": {
@@ -82,6 +88,12 @@
         ".yml",
         ".yaml"
       ]
+    },
+    "docker": {
+      "files": [
+        "docker/postgres-test.Dockerfile"
+      ],
+      "mode": "semantic"
     }
   },
   "ownerApprovalRequired": true,

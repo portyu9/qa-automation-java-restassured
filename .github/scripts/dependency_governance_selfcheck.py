@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from dependency_governance import (
     ACTION_LINE,
+    assess_pull,
     Assessment,
     GovernanceError,
     GitHubApi,
@@ -98,6 +99,58 @@ def canonical_fixture() -> tuple[str, str, dict, dict]:
 
 
 class DependencyGovernanceTests(unittest.TestCase):
+    def test_docker_ecosystem_is_exact_single_file(self) -> None:
+        path = "docker/postgres-test.Dockerfile"
+        self.assertEqual(classify_ecosystem([{"filename": path}], CONFIG), "docker")
+        for files in ([], [{"filename": "Dockerfile"}], [{"filename": path}, {"filename": "pom.xml"}]):
+            self.assertEqual(classify_ecosystem(files, CONFIG), "unknown")
+
+    def test_docker_config_cannot_expand_scope(self) -> None:
+        for policy in (None, {"files": ["Dockerfile"], "mode": "semantic"}, {"files": ["docker/postgres-test.Dockerfile"], "mode": "manual"}):
+            config = json.loads(json.dumps(CONFIG))
+            config["ecosystems"]["docker"] = policy
+            self.assertTrue(validate_config(config))
+
+    def test_docker_assessment_uses_immutable_base_and_head_content(self) -> None:
+        path = "docker/postgres-test.Dockerfile"
+        base, head, pull, _ = canonical_fixture()
+        files = [{"filename": path, "status": "modified"}]
+        metadata = {"eligible": True, "reasons": [], "metadata": [
+            {"name": "golang", "version": "1.26.13-alpine3.24", "updateType": "version-update:semver-patch"}
+        ]}
+        before = "FROM golang:1.26.12-alpine3.24@sha256:" + "a" * 64 + " AS gosu-builder\nUSER postgres\n"
+        after = before.replace("1.26.12", "1.26.13").replace("a" * 64, "b" * 64)
+        reads = []
+        class Api:
+            def get(self, request):
+                return pull
+            def file_at(self, filename, ref):
+                reads.append((filename, ref))
+                return before if ref == base else after
+        with patch("dependency_governance.get_current_base_sha", return_value=base), \
+             patch("dependency_governance.get_pull_files", return_value=files), \
+             patch("dependency_governance.get_pull_commits", return_value=[]), \
+             patch("dependency_governance.validate_provenance", return_value={"eligible": True, "reasons": [], "commit": {"sha": head}}), \
+             patch("dependency_governance.validate_signed_metadata", return_value=metadata):
+            result = assess_pull(Api(), pull["number"], CONFIG, include_qualification=False)
+        self.assertTrue(result.semantic["eligible"], result.semantic["reasons"])
+        self.assertEqual(reads, [(path, base), (path, head)])
+        self.assertEqual(result.ecosystem, "docker")
+
+    def test_docker_assessment_never_reads_untrusted_content(self) -> None:
+        base, _, pull, _ = canonical_fixture()
+        class Api:
+            def get(self, request):
+                return pull
+            def file_at(self, filename, ref):
+                raise AssertionError("untrusted content must not be read")
+        with patch("dependency_governance.get_current_base_sha", return_value=base), \
+             patch("dependency_governance.get_pull_files", return_value=[{"filename": "docker/postgres-test.Dockerfile"}]), \
+             patch("dependency_governance.get_pull_commits", return_value=[]), \
+             patch("dependency_governance.validate_provenance", return_value={"eligible": False, "reasons": ["untrusted"], "commit": None}):
+            result = assess_pull(Api(), pull["number"], CONFIG, include_qualification=False)
+        self.assertFalse(result.semantic["eligible"])
+
     def test_scheduled_owner_readiness_rejects_inaccessible_or_foreign_credentials(self) -> None:
         class Owner:
             def __init__(self, user_id: int) -> None:

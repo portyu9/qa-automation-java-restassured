@@ -32,3 +32,22 @@ updates:
     commit-message:
       prefix: "deps"
       include: "scope"
+
+  # Runtime compiler updates are qualified against the exact rebuilt image.
+  # Only golang is allowed; PostgreSQL/source/policy changes remain manual.
+  - package-ecosystem: docker
+    directory: "/docker"
+    rebase-strategy: auto
+    schedule:
+      interval: daily
+      time: "09:00"
+      timezone: "America/New_York"
+    open-pull-requests-limit: 3
+    allow:
+      - dependency-name: golang
+    ignore:
+      - dependency-name: golang
+        update-types: ["version-update:semver-major"]
+    commit-message:
+      prefix: "deps"
+      include: "scope"

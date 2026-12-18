@@ -18,6 +18,8 @@ from pathlib import Path
 from typing import Any, Callable
 from xml.parsers import expat
 
+from docker_dependency_policy import DOCKERFILE_PATH, validate_docker_semantic_change
+
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CONFIG = ROOT / ".github" / "dependency-governance.json"
 PAGE_SIZE = 100
@@ -182,6 +184,12 @@ def validate_config(config: dict[str, Any]) -> list[str]:
         ".github/scripts/dependency_governance.py",
         ".github/scripts/dependency_governance_selfcheck.py",
         ".github/dependabot.yml",
+        ".github/scripts/docker_dependency_policy.py",
+        ".github/scripts/docker_dependency_policy_selfcheck.py",
+        ".github/scripts/run_maven_with_retries.py",
+        ".github/scripts/run_maven_with_retries_selfcheck.py",
+        ".github/scripts/run_maven_sbom_with_retries.py",
+        ".github/scripts/validate_postgres_runtime.py",
     }
     for path in sorted(critical):
         if path not in manual_paths:
@@ -209,6 +217,10 @@ def validate_config(config: dict[str, Any]) -> list[str]:
             or any(not re.fullmatch(r"(?:version|security)-update:semver-(?:patch|minor|major)", str(update)) for update in maven_updates)
         ):
             errors.append("maven allowedUpdateTypes must include only recognized semver update classes")
+
+    docker = ecosystems.get("docker")
+    if not isinstance(docker, dict) or docker.get("mode") != "semantic" or docker.get("files") != [DOCKERFILE_PATH]:
+        errors.append("docker ecosystem must govern exactly the PostgreSQL Dockerfile in semantic mode")
 
     actions = ecosystems.get("github-actions")
     if not isinstance(actions, dict):
@@ -360,6 +372,8 @@ def classify_ecosystem(files: list[dict[str, Any]], config: dict[str, Any]) -> s
     maven_files = set(config["ecosystems"]["maven"]["files"])
     if names and all(name in maven_files for name in names):
         return "maven"
+    if names == [DOCKERFILE_PATH] and config["ecosystems"].get("docker", {}).get("mode") == "semantic":
+        return "docker"
     actions = config["ecosystems"]["github-actions"]
     prefix, extensions = actions["workflowPrefix"], tuple(actions["extensions"])
     if names and all(name.startswith(prefix) and name.endswith(extensions) for name in names):
@@ -1175,7 +1189,21 @@ def assess_pull(
     )
     ecosystem = classify_ecosystem(files, config)
 
-    if ecosystem == "maven" and provenance["eligible"] and metadata["eligible"]:
+    if ecosystem == "docker" and provenance["eligible"] and metadata["eligible"]:
+        head_ref = (pull.get("head") or {}).get("sha")
+        semantic = validate_docker_semantic_change(
+            files,
+            api.file_at(DOCKERFILE_PATH, base_sha),
+            api.file_at(DOCKERFILE_PATH, head_ref),
+            metadata["metadata"],
+        )
+    elif ecosystem == "docker":
+        semantic = {
+            "eligible": False,
+            "reasons": ["Docker semantics require eligible canonical provenance and signed metadata"],
+            "changes": [],
+        }
+    elif ecosystem == "maven" and provenance["eligible"] and metadata["eligible"]:
         head_ref = (pull.get("head") or {}).get("sha")
         base_text = api.file_at("pom.xml", base_sha)
         head_text = api.file_at("pom.xml", head_ref)
