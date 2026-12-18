@@ -12,6 +12,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
 
+from sbom_transport_recovery import classify_sbom_transport_failure
+
 from dependency_governance import (
     GitHubApi,
     GovernanceError,
@@ -96,6 +98,8 @@ SAFE_TRANSIENT_STEPS = {
     "Upload repository security evidence",
 }
 
+# These steps never qualify through generic transient signatures. The SBOM
+# downloader has a separate exact pre-scan cascade proof, not a scan exception.
 NEVER_RECOVER_STEPS = {
     "Validate immutable workflow dependencies",
     "Validate qualified Java runtime policy",
@@ -204,6 +208,9 @@ def classify_leaf_job_failure(
 ) -> dict[str, Any]:
     if job.get("conclusion") != "failure":
         return {"transient": False, "reason": "job conclusion is not failure", "signatures": []}
+    sbom_transport = classify_sbom_transport_failure(job, logs)
+    if sbom_transport is not None:
+        return sbom_transport
     failed_steps = [step for step in (job.get("steps") or []) if step.get("conclusion") == "failure"]
     if len(failed_steps) != 1:
         return {

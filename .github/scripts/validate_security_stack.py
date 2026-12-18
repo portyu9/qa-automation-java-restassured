@@ -21,6 +21,28 @@ KNOWN_CODE_SUFFIXES = set(CODEQL_BY_SUFFIX) | {
 SHELL_SHEBANG = re.compile(r"^#!.*\b(?:ba|da|k|z)?sh\b")
 
 
+def security_incident_contract_errors(workflow_text: str) -> list[str]:
+    """Bot merges dispatch main scans; their incidents must not disappear silently."""
+    marker = "  security-incident:\n"
+    if workflow_text.count(marker) != 1:
+        return ["security workflow must have exactly one incident reconciler"]
+    block = workflow_text.split(marker, 1)[1]
+    block = re.split(r"\n  [A-Za-z0-9_-]+:\n", block, maxsplit=1)[0]
+    condition = (
+        "if: always() && (github.event_name == 'schedule' || github.event_name == 'push' || "
+        "(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))"
+    )
+    required = {
+        "trusted main dispatch, push and scheduled events": condition,
+        "stable security gate dependency": "needs: [security-gate]",
+        "issue reconciliation permission": "issues: write",
+        "current main lookup": "ref: 'heads/main'",
+        "stale-result guard": "if (main.data.object.sha !== context.sha)",
+        "gate-result failure authority": "const failure = process.env.GATE_RESULT !== 'success';",
+    }
+    return [f"security incident reconciler is missing {name}" for name, token in required.items() if token not in block]
+
+
 def tracked_files() -> list[Path]:
     result = subprocess.run(
         ["git", "ls-files", "-z"], cwd=ROOT, check=True, capture_output=True
@@ -32,6 +54,7 @@ def main() -> int:
     errors: list[str] = []
     files = tracked_files()
     workflow_text = SECURITY_WORKFLOW.read_text(encoding="utf-8")
+    errors.extend(security_incident_contract_errors(workflow_text))
     discovered_codeql: set[str] = set()
     shell_entrypoints: list[Path] = []
 

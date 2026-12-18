@@ -190,6 +190,8 @@ def validate_config(config: dict[str, Any]) -> list[str]:
         ".github/scripts/run_maven_with_retries_selfcheck.py",
         ".github/scripts/run_maven_sbom_with_retries.py",
         ".github/scripts/validate_postgres_runtime.py",
+        ".github/scripts/sbom_transport_recovery.py",
+        ".github/scripts/sbom_transport_recovery_selfcheck.py",
     }
     for path in sorted(critical):
         if path not in manual_paths:
