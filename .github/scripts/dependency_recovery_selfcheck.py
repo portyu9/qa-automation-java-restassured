@@ -405,6 +405,28 @@ class RecoverySelfCheck(unittest.TestCase):
                 else:
                     os.environ[name] = value
 
+    def test_sbom_transport_protocol_obeys_aggregate_gate_and_one_rerun_cap(self) -> None:
+        from sbom_transport_recovery_selfcheck import fixture
+        job, log = fixture()
+        gate = {"id": 124, "name": "security-gate", "conclusion": "failure"}
+        run = {"status": "completed", "conclusion": "failure", "run_attempt": 1}
+        self.assertTrue(classify_leaf_job_failure(job, log, RECOVERY)["transient"])
+        self.assertTrue(classify_run_failure(run, [job, gate], {123: log}, "security-gate", RECOVERY)["rerunnable"])
+        run["run_attempt"] = 2
+        self.assertFalse(classify_run_failure(run, [job, gate], {123: log}, "security-gate", RECOVERY)["rerunnable"])
+        run["run_attempt"] = 1
+        gate["conclusion"] = "success"
+        self.assertFalse(classify_run_failure(run, [job, gate], {123: log}, "security-gate", RECOVERY)["rerunnable"])
+
+    def test_sbom_transport_does_not_hide_independent_sibling_failure(self) -> None:
+        from sbom_transport_recovery_selfcheck import fixture
+        job, log = fixture()
+        gate = {"id": 124, "name": "security-gate", "conclusion": "failure"}
+        sibling = {"id": 125, "name": "CodeQL Java", "conclusion": "failure", "steps": [{"name": "Analyze", "conclusion": "failure"}]}
+        run = {"status": "completed", "conclusion": "failure", "run_attempt": 1}
+        result = classify_run_failure(run, [job, gate, sibling], {123: log, 125: "HTTP 503"}, "security-gate", RECOVERY)
+        self.assertFalse(result["rerunnable"])
+
     def test_wiring_requires_auto_rebase_protected_paths_and_recovery_before_merge(self) -> None:
         dependabot = (ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8")
         workflow = (ROOT / ".github" / "workflows" / "dependency-governance.yml").read_text(encoding="utf-8")
