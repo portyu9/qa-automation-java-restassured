@@ -67,7 +67,8 @@
     ".github/scripts/validate_postgres_runtime.py",
     ".github/scripts/validate_security_stack_selfcheck.py",
     ".github/scripts/sbom_transport_recovery.py",
-    ".github/scripts/sbom_transport_recovery_selfcheck.py"
+    ".github/scripts/sbom_transport_recovery_selfcheck.py",
+    ".github/scripts/validate_scanner_updates.py"
   ],
   "ecosystems": {
     "maven": {

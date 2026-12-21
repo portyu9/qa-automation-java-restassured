@@ -41,7 +41,9 @@ jobs:
           java-version: 25
           cache: maven
       - name: Validate immutable workflow dependencies
-        run: python3 .github/scripts/validate_workflow_pins.py
+        run: |
+          python3 .github/scripts/validate_workflow_pins.py
+          python3 .github/scripts/validate_scanner_updates.py
       - name: Verify checksum-pinned Maven wrapper
         run: |
           python3 .github/scripts/bootstrap_maven.py --self-test
@@ -91,6 +93,7 @@ jobs:
           python3 -m py_compile .github/scripts/validate_codeql_sarif.py .github/scripts/validate_codeql_sarif_selfcheck.py .github/scripts/validate_security_stack.py .github/scripts/validate_maven_sbom.py .github/scripts/validate_maven_sbom_selfcheck.py
           python3 .github/scripts/validate_codeql_sarif_selfcheck.py
           python3 .github/scripts/validate_security_stack.py
+          python3 .github/scripts/validate_scanner_updates.py
           python3 .github/scripts/validate_security_stack_selfcheck.py
           python3 .github/scripts/validate_maven_sbom_selfcheck.py
       - name: Initialize CodeQL
