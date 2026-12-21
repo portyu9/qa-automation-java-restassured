@@ -254,3 +254,13 @@ Migrations that rename modules/packages require deliberate code changes. The cur
 - [`../.github/SECURITY.md`](../.github/SECURITY.md) — disclosure and repository security policy.
 
 A strong REST Assured framework makes the failed boundary obvious: configuration, HTTP policy, structure, semantics, stateful protocol behavior, runtime compatibility, persistence integration, evidence integrity, supply chain, or explicit environment integration.
+
+## Scanner discovery and queued governance
+
+The root GitHub Actions update entry checks every calendar day at 09:00 America/New_York. Ordinary Actions retain the three-day stabilization cooldown; only the exact CodeQL scanner family is exempt. Maven and Docker compiler discovery schedules, approved dependency families, wrapper checksums, Java compatibility, PostgreSQL runtime and SBOM controls remain unchanged.
+
+The scanner-policy guard is manual-review protected and runs in required Java and automation-security preparation and read-only governance tests. It rejects hidden or duplicate configuration authority, disabled or redirected updates, broad cooldown bypass, weekday-only discovery, mutable or mismatched scanner references and versions below the reviewed safety floor. Future immutable versions remain subject to normal independent qualification.
+
+Governance preserves its existing noncanceling mutex and now retains up to 100 pending runs with native `queue: max`. A later no-op cannot silently replace an already waiting wake. The queue is bounded; scheduled reconciliation, exact source provenance, owner approval and post-merge validation remain separate required controls.
+
+Native Dependency Review is an independent coverage requirement. An administrative comparison refusal is not restored by successful Maven SBOM, container or CodeQL scans and must remain explicitly tracked.
