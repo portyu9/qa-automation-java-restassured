@@ -35,6 +35,18 @@ RESOLUTION_CONTEXT = re.compile(
 )
 
 
+# Maven model-building wraps a failed imported BOM before any test can start.
+# Admit these exact single-project context lines only when an ERROR-level
+# import-POM artifact transfer is independently proven to be Central HTTP 429.
+IMPORT_POM_CONTEXT = re.compile(
+    r"(?:@|The build could not read 1 project -> \[Help [0-9]+\]|"
+    r"The project [A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+ "
+    r"\([^\r\n)]+/pom\.xml\) has 1 error|"
+    r"\[Help [0-9]+\] https?://cwiki\.apache\.org/confluence/display/MAVEN/"
+    r"(?:ProjectBuildingException|UnresolvableModelException))$"
+)
+
+
 def retryable_central_429(output: str) -> bool:
     """Require a terminal artifact-transfer failure, not a prior warning or test log."""
     if DETERMINISTIC.search(output):
@@ -43,12 +55,17 @@ def retryable_central_429(output: str) -> bool:
     transfers = [line for line in errors if "Could not transfer" in line]
     if not transfers or not all(CENTRAL_429.search(line) for line in transfers):
         return False
+    import_pom_transfer = any(
+        re.match(r"\[ERROR\]\s+Non-resolvable import POM:", line)
+        for line in transfers
+    )
     for line in errors:
         if line in transfers:
             continue
         message = line.split("[ERROR]", 1)[1].strip()
         if message and not RESOLUTION_CONTEXT.fullmatch(message):
-            return False
+            if not (import_pom_transfer and IMPORT_POM_CONTEXT.fullmatch(message)):
+                return False
     return True
 
 
