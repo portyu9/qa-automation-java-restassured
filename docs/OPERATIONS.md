@@ -264,3 +264,11 @@ The scanner-policy guard is manual-review protected and runs in required Java an
 Governance preserves its existing noncanceling mutex and now retains up to 100 pending runs with native `queue: max`. A later no-op cannot silently replace an already waiting wake. The queue is bounded; scheduled reconciliation, exact source provenance, owner approval and post-merge validation remain separate required controls.
 
 Native Dependency Review is an independent coverage requirement. An administrative comparison refusal is not restored by successful Maven SBOM, container or CodeQL scans and must remain explicitly tracked.
+
+## Imported-POM Maven Central throttling
+
+The checksum-verified Maven wrapper's existing transport helper permits at most three command attempts with 15/30-second backoffs and a 300-second invocation timeout. It retries only an observed ERROR-level artifact or metadata transfer that proves HTTP 429 from the exact Maven Central endpoint. Dependency resolution, compilation, test, checksum, security and unknown fatal errors are not retry authority.
+
+Maven may wrap a throttled imported BOM in single-project model-building context before any test begins. The classifier recognizes the exact one-project/one-error envelope and official ProjectBuildingException/UnresolvableModelException help links only when an import-POM Central 429 transfer is independently present. Multiple-error envelopes, untrusted remotes, other statuses, parent-POM failures, malformed context and mixed deterministic failures still stop immediately. Wrapper checksums, command arguments, retry limits, test outcomes and required gates are unchanged.
+
+Regression tests replay the captured import-POM failure, reject context without its transport cause and adversarial mutations, verify recovery to a real successful command result, enforce the original attempt ceiling, and prove stale Surefire/Failsafe/SBOM evidence cannot supply a later pass. This does not make an external service outage a successful build or authorize retrying failed assertions; a still-failing command at the bound remains red with its original evidence.
