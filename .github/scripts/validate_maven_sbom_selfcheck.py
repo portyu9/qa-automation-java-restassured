@@ -105,7 +105,8 @@ class MavenCentralRetryContractTests(unittest.TestCase):
     def run_fixture(self, mode: str, *, stale: bool = False) -> tuple[int, int, bool]:
         import tempfile
         from pathlib import Path
-        from unittest.mock import patch
+        from types import SimpleNamespace
+        from unittest.mock import Mock, call, patch
 
         from run_maven_sbom_with_retries import run
 
@@ -136,11 +137,37 @@ printf '{"bomFormat":"CycloneDX"}' > reports/security/maven/security-bom.json
             bom.parent.mkdir(parents=True)
             if stale:
                 bom.write_text("previous run", encoding="utf-8")
-            with patch("run_maven_with_retries.time.sleep") as sleep:
+            # Replace only this module's clock reference. Patching time.sleep
+            # mutates the shared stdlib module and counts subprocess timeout
+            # polling as Maven backoff, making a security contract flaky.
+            clock = SimpleNamespace(sleep=Mock())
+            with patch("run_maven_with_retries.time", clock):
                 result = run(root)
-            expected_waits = {"transient": 1, "persistent": 2}.get(mode, 0)
-            self.assertEqual(sleep.call_count, expected_waits)
+            expected_delays = {
+                "transient": [call(15)],
+                "persistent": [call(15), call(30)],
+            }.get(mode, [])
+            self.assertEqual(clock.sleep.call_args_list, expected_delays)
             return result, int((root / "count").read_text()), bom.is_file()
+
+    def test_process_waits_do_not_contaminate_backoff_assertions(self) -> None:
+        import subprocess
+        import time
+        from unittest.mock import patch
+
+        real_run = subprocess.run
+        real_sleep = time.sleep
+
+        def run_with_process_wait(*args, **kwargs):
+            # Deterministically exercise a sleep outside the retry module.
+            # The original global time.sleep patch fails this identity check.
+            self.assertIs(time.sleep, real_sleep)
+            time.sleep(0)
+            return real_run(*args, **kwargs)
+
+        with patch("run_maven_with_retries.subprocess.run", side_effect=run_with_process_wait):
+            self.assertEqual(self.run_fixture("persistent"), (1, 3, False))
+            self.assertEqual(self.run_fixture("permanent"), (1, 1, False))
 
     def test_rate_limit_retries_once_and_recovers(self) -> None:
         self.assertEqual(self.run_fixture("transient"), (0, 2, True))
