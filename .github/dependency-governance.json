@@ -70,7 +70,9 @@
     ".github/scripts/sbom_transport_recovery_selfcheck.py",
     ".github/scripts/validate_scanner_updates.py",
     ".github/scripts/maven_wrapper_policy.py",
-    ".github/scripts/maven_wrapper_policy_selfcheck.py"
+    ".github/scripts/maven_wrapper_policy_selfcheck.py",
+    ".github/scripts/dependabot_refresh_delivery.py",
+    ".github/scripts/dependabot_refresh_delivery_selfcheck.py"
   ],
   "ecosystems": {
     "maven": {
