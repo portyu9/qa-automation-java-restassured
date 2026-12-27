@@ -268,5 +268,110 @@ for status in ('added', 'removed', 'renamed', 'copied'):
         api = Api(); api.files[0]['status'] = status; self.assertFalse(api.validate()['eligible'])
     setattr(PolicyTests, 'test_status_' + status, case)
 
+
+
+class BoundaryTests(unittest.TestCase):
+    """Exercise each boundary independently of later incidental rejections."""
+
+    def test_bad_changed_path_inventory_stops_before_source_reads(self):
+        for transform in (
+            lambda rows: rows[:-2],
+            lambda rows: rows + [copy.deepcopy(rows[0])],
+            lambda rows: rows + [{'filename': 'unexpected.sh', 'status': 'modified', 'sha': 'e' * 40}],
+        ):
+            api = Api()
+            api.files = transform(api.files)
+            result = api.validate()
+            self.assertFalse(result['eligible'], result)
+            self.assertEqual(api.calls, [])
+
+    def test_matching_official_downgrade_bytes_still_cannot_authorize_downgrade(self):
+        for version, kind in ((OLD, 'patch'), ('3.3.3', 'patch'), ('3.2.0', 'minor'), ('2.9.0', 'major')):
+            api = Api(False)
+            api.source[HEAD][p.PROPERTIES] = PROPS.format(version)
+            for name in ('mvnw', 'mvnw.cmd'):
+                api.source[HEAD][name] = f'official-{name}-{version}\r\n'
+            api.metadata[0].update(version=version, updateType='version-update:semver-' + kind)
+            api.rebind()
+            loader = unittest.mock.Mock(side_effect=archive)
+            result = api.validate(fetch_archive=loader)
+            self.assertFalse(result['eligible'], result)
+            self.assertIn('strictly increase', result['reasons'][0])
+            loader.assert_not_called()
+
+    def test_unrelated_duplicate_tree_paths_are_not_accepted_inventory(self):
+        api = Api()
+        extra = {'path': 'unrelated.txt', 'mode': '100644', 'type': 'blob', 'size': 1, 'sha': 'c' * 40}
+        api.trees[HEAD]['tree'].extend([extra, copy.deepcopy(extra)])
+        result = api.validate()
+        self.assertFalse(result['eligible'], result)
+        self.assertIn('duplicate', result['reasons'][0])
+
+    def test_archive_byte_bound_precedes_zip_parsing(self):
+        for raw in (b'', b'x' * (p.MAX_ARCHIVE + 1)):
+            with patch.object(p.zipfile, 'ZipFile') as parser:
+                with self.assertRaisesRegex(p.PolicyBlock, 'byte bound'):
+                    p.archive_scripts(raw)
+                parser.assert_not_called()
+
+    def test_compressed_oversize_member_is_refused_before_any_member_read(self):
+        # The complete compressed archive fits the download bound. Each member
+        # still has an independent expansion bound, including unused debug files.
+        for oversized_name in ('mvnw', 'mvnwDebug.cmd'):
+            stream = io.BytesIO()
+            with zipfile.ZipFile(stream, 'w', compression=zipfile.ZIP_DEFLATED) as z:
+                for name in ('mvnw', 'mvnw.cmd', 'mvnwDebug', 'mvnwDebug.cmd'):
+                    entry = zipfile.ZipInfo(name)
+                    entry.external_attr = (stat.S_IFREG | 0o755) << 16
+                    entry.compress_type = zipfile.ZIP_DEFLATED
+                    z.writestr(entry, b'x' * (p.MAX_MEMBER + 1) if name == oversized_name else b'x')
+            raw = stream.getvalue()
+            self.assertLess(len(raw), p.MAX_ARCHIVE)
+            with patch.object(p.zipfile.ZipFile, 'read') as reader:
+                with self.assertRaisesRegex(p.PolicyBlock, 'oversized'):
+                    p.archive_scripts(raw)
+                reader.assert_not_called()
+
+    def test_encryption_flag_is_rejected_before_password_or_member_processing(self):
+        raw = bytearray(archive(NEW))
+        # Set ZIP general-purpose encryption bit in the first central-directory
+        # record. No encrypted fixture or credential is needed to test admission.
+        central = raw.index(b'PK\x01\x02')
+        raw[central + 8] |= 1
+        with patch.object(p.zipfile.ZipFile, 'read') as reader:
+            with self.assertRaisesRegex(p.PolicyBlock, 'encrypted'):
+                p.archive_scripts(bytes(raw))
+            reader.assert_not_called()
+
+    def test_successful_http_body_cannot_hide_foreign_response_identity(self):
+        for target in ('https://example.invalid/archive.zip', p.distribution_url(NEW) + '?redirected=1'):
+            class ForeignResponse(io.BytesIO):
+                status = 200
+                def geturl(self):
+                    return target
+            with patch.object(p.urllib.request, 'build_opener') as factory, patch.object(p.time, 'sleep') as sleep:
+                factory.return_value.open.return_value = ForeignResponse(archive(NEW))
+                with self.assertRaisesRegex(p.RegistryError, 'response identity'):
+                    p.fetch_distribution(NEW)
+                self.assertEqual(factory.return_value.open.call_count, 1)
+                sleep.assert_not_called()
+
+    def test_empty_or_oversized_registry_body_is_not_a_successful_download(self):
+        for raw in (b'', b'x' * (p.MAX_ARCHIVE + 1)):
+            class BoundedResponse(io.BytesIO):
+                status = 200
+                def geturl(self):
+                    return p.distribution_url(NEW)
+                def read(self, size=-1):
+                    if size != p.MAX_ARCHIVE + 1:
+                        raise AssertionError('registry response must use exact byte bound')
+                    return super().read(size)
+            with patch.object(p.urllib.request, 'build_opener') as factory, patch.object(p.time, 'sleep') as sleep:
+                factory.return_value.open.return_value = BoundedResponse(raw)
+                with self.assertRaisesRegex(p.RegistryError, 'size bound or is empty'):
+                    p.fetch_distribution(NEW)
+                self.assertEqual(factory.return_value.open.call_count, 1)
+                sleep.assert_not_called()
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)
