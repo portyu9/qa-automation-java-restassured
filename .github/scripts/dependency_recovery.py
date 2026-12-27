@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from sbom_transport_recovery import classify_sbom_transport_failure
+from maven_lifecycle_transport_recovery import classify_maven_lifecycle_failure
 
 from dependency_governance import (
     GitHubApi,
@@ -208,6 +209,9 @@ def classify_leaf_job_failure(
 ) -> dict[str, Any]:
     if job.get("conclusion") != "failure":
         return {"transient": False, "reason": "job conclusion is not failure", "signatures": []}
+    lifecycle_transport = classify_maven_lifecycle_failure(job, logs)
+    if lifecycle_transport is not None:
+        return lifecycle_transport
     sbom_transport = classify_sbom_transport_failure(job, logs)
     if sbom_transport is not None:
         return sbom_transport

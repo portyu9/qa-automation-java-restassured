@@ -72,7 +72,9 @@
     ".github/scripts/maven_wrapper_policy.py",
     ".github/scripts/maven_wrapper_policy_selfcheck.py",
     ".github/scripts/dependabot_refresh_delivery.py",
-    ".github/scripts/dependabot_refresh_delivery_selfcheck.py"
+    ".github/scripts/dependabot_refresh_delivery_selfcheck.py",
+    ".github/scripts/maven_lifecycle_transport_recovery.py",
+    ".github/scripts/maven_lifecycle_transport_recovery_selfcheck.py"
   ],
   "ecosystems": {
     "maven": {
