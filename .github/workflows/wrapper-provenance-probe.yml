@@ -1,0 +1,77 @@
+name: Wrapper provenance probe
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/wrapper-provenance-probe.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Read exact repair source without credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Preserve source snapshot
+        run: |
+          mkdir -p evidence
+          git archive HEAD -o evidence/source.tar
+          git rev-parse HEAD > evidence/source-sha.txt
+          git ls-tree -r HEAD > evidence/source-tree.txt
+      - name: Read frozen untouched native dependency candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 41efd8eb7c243c537def72cd8db6e4b8dbab6fe3
+          path: candidate
+          persist-credentials: false
+      - name: Inspect official distributions without executing wrapper code
+        shell: bash
+        run: |
+          git -C candidate archive HEAD -o "$PWD/evidence/candidate.tar"
+          git -C candidate ls-tree -r HEAD > evidence/candidate-tree.txt
+          python3 - <<'PY'
+          import hashlib, io, json, urllib.error, urllib.request, zipfile
+          from pathlib import Path
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  raise ValueError('redirect refused')
+          opener = urllib.request.build_opener(NoRedirect())
+          rows = []
+          for version in ('3.3.4', '3.4.0'):
+              url = f'https://repo.maven.apache.org/maven2/org/apache/maven/wrapper/maven-wrapper-distribution/{version}/maven-wrapper-distribution-{version}-only-script.zip'
+              with opener.open(url, timeout=30) as response:
+                  data = response.read(2097153)
+              assert len(data) <= 2097152
+              Path(f'evidence/wrapper-{version}.zip').write_bytes(data)
+              row = {'version': version, 'url': url, 'sha256': hashlib.sha256(data).hexdigest(), 'sha512': hashlib.sha512(data).hexdigest(), 'publishedDigests': {}}
+              for extension in ('sha512', 'sha256'):
+                  try:
+                      with opener.open(url + '.' + extension, timeout=30) as response:
+                          digest = response.read(1025).decode('ascii').strip()
+                      assert len(digest) <= 1024
+                      Path(f'evidence/wrapper-{version}.{extension}').write_text(digest)
+                      row['publishedDigests'][extension] = digest
+                  except urllib.error.HTTPError as exc:
+                      if exc.code != 404:
+                          raise
+                      row['publishedDigests'][extension] = 'unavailable-404'
+              with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                  row['members'] = [{'name': item.filename, 'size': item.file_size, 'mode': oct(item.external_attr >> 16)} for item in archive.infolist()]
+                  row['candidateMatches'] = {name: archive.read(name) == Path('candidate', name).read_bytes() for name in ('mvnw', 'mvnw.cmd')}
+              rows.append(row)
+          Path('evidence/provenance.json').write_text(json.dumps(rows, indent=2))
+          print(json.dumps(rows, indent=2))
+          PY
+      - name: Retain read-only inspection evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: wrapper-provenance-${{ github.run_id }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 14
