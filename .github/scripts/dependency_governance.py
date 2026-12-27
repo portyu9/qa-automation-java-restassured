@@ -19,6 +19,7 @@ from typing import Any, Callable
 from xml.parsers import expat
 
 from docker_dependency_policy import DOCKERFILE_PATH, validate_docker_semantic_change
+from maven_wrapper_policy import POLICY_FILES, RegistryError, is_wrapper_change, validate_wrapper_update
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CONFIG = ROOT / ".github" / "dependency-governance.json"
@@ -193,6 +194,7 @@ def validate_config(config: dict[str, Any]) -> list[str]:
         ".github/scripts/sbom_transport_recovery.py",
         ".github/scripts/sbom_transport_recovery_selfcheck.py",
     }
+    critical.update(POLICY_FILES)
     for path in sorted(critical):
         if path not in manual_paths:
             errors.append(f"{path} must require manual review")
@@ -370,6 +372,8 @@ def _unquote(value: str) -> str:
 
 
 def classify_ecosystem(files: list[dict[str, Any]], config: dict[str, Any]) -> str:
+    if is_wrapper_change(files):
+        return "maven-wrapper"
     names = [str(file.get("filename", "")) for file in files]
     maven_files = set(config["ecosystems"]["maven"]["files"])
     if names and all(name in maven_files for name in names):
@@ -1203,6 +1207,20 @@ def assess_pull(
         semantic = {
             "eligible": False,
             "reasons": ["Docker semantics require eligible canonical provenance and signed metadata"],
+            "changes": [],
+        }
+    elif ecosystem == "maven-wrapper" and provenance["eligible"] and metadata["eligible"]:
+        try:
+            semantic = validate_wrapper_update(
+                api, files, base_sha, pull["head"]["sha"], metadata["metadata"],
+                config, validate_maven_semantic_change,
+            )
+        except RegistryError as exc:
+            raise GovernanceError("official Maven Wrapper evidence unavailable") from exc
+    elif ecosystem == "maven-wrapper":
+        semantic = {
+            "eligible": False,
+            "reasons": ["wrapper implementation semantics require canonical provenance and signed metadata"],
             "changes": [],
         }
     elif ecosystem == "maven" and provenance["eligible"] and metadata["eligible"]:
